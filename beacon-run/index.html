@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Beacon Run – demo</title>
+<meta name="claude:search" content="Beacon Run is a casino-style risk ladder game played with demo credits. Steer a sailboat across eight waves to a lighthouse, choosing calm, swell or storm routes for stacking multipliers, and cash out or secure half at any time. Night sea scene with a sweeping lighthouse beam; similar to crash and tower games.">
 <style>
   :root { --bg:#06131f; --sea:#0b2a40; --ink:#e8f1f7; --muted:#8fa9bb; --gold:#ffcf4a;
           --calm:#3ecf8e; --swell:#4aa8ff; --storm:#ff5d6c; --card:#0e2233; }
@@ -124,7 +125,9 @@
   const G = window.BeaconRun;
   const $ = id => document.getElementById(id);
   const fmt = n => n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  let balance = 1000, stake = 5, round = null, busy = false;
+  const saved = window.claude?.hot?.data;
+  let balance = typeof saved?.balance === 'number' ? saved.balance : 1000, stake = 5, round = null, busy = false;
+  window.claude?.hot?.snapshot?.(() => ({ balance: round && !round.over ? balance + round.stake : balance }));
 
   // step markers
   const marks = $('marks');
