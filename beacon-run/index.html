@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beacon Run – demo</title>
+<meta name="claude:search" content="Beacon Run is a casino-style risk ladder game played with demo credits. Steer a sailboat across eight waves to a lighthouse, choosing calm, swell or storm routes for stacking multipliers, and cash out or secure half at any time. Night sea scene with a sweeping lighthouse beam; similar to crash and tower games.">
+<style>
+  :root { --bg:#06131f; --sea:#0b2a40; --ink:#e8f1f7; --muted:#8fa9bb; --gold:#ffcf4a;
+          --calm:#3ecf8e; --swell:#4aa8ff; --storm:#ff5d6c; --card:#0e2233; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:560px; margin:0 auto; padding:16px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; }
+  h1 { font-size:1.4rem; margin:0; letter-spacing:.04em; }
+  h1 span { color:var(--gold); }
+  .balance { font-variant-numeric:tabular-nums; color:var(--muted); }
+  .balance b { color:var(--ink); }
+  .scene { position:relative; margin:14px 0; border-radius:14px; overflow:hidden;
+           background:linear-gradient(#0a1d2e 0%, #0b2a40 55%, #0d3550 100%); height:220px; }
+  svg { width:100%; height:100%; display:block; }
+  .beam { transform-origin:540px 70px; animation:sweep 4s ease-in-out infinite alternate; opacity:.25; }
+  @keyframes sweep { from { transform:rotate(-18deg);} to { transform:rotate(8deg);} }
+  .boat { transition:transform .7s cubic-bezier(.4,1.4,.6,1); }
+  .boat.sink { transition:transform 1s ease-in, opacity 1s; opacity:0; }
+  .bob { animation:bob 2s ease-in-out infinite; }
+  @keyframes bob { 50% { transform:translateY(4px) rotate(2deg);} }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .stat { background:var(--card); border-radius:10px; padding:10px; text-align:center; }
+  .stat small { display:block; color:var(--muted); font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; }
+  .stat b { font-size:1.15rem; font-variant-numeric:tabular-nums; }
+  .routes { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+  .route { border:0; border-radius:12px; padding:12px 6px; color:#04121d; font-weight:700; cursor:pointer;
+           font-size:1rem; transition:transform .1s, filter .2s; }
+  .route small { display:block; font-weight:500; font-size:.75rem; opacity:.85; }
+  .route:active { transform:scale(.96); }
+  .route:disabled { filter:grayscale(1) brightness(.5); cursor:not-allowed; }
+  .calm { background:var(--calm);} .swell { background:var(--swell);} .storm { background:var(--storm);}
+  .actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  .btn { border:1px solid #2b4a62; background:var(--card); color:var(--ink); border-radius:12px; padding:12px; font-size:1rem; cursor:pointer; }
+  .btn.primary { background:var(--gold); color:#1d1500; border-color:var(--gold); font-weight:800; }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+  .stake { display:flex; gap:6px; margin-top:12px; align-items:center; }
+  .stake button { flex:1; }
+  .stake .chip.active { outline:2px solid var(--gold); }
+  .msg { min-height:1.4em; text-align:center; margin:10px 0 0; font-weight:600; }
+  .trail { display:flex; gap:4px; justify-content:center; margin-top:8px; }
+  .dot { width:22px; height:6px; border-radius:3px; background:#22394d; }
+  .dot.calm { background:var(--calm);} .dot.swell{background:var(--swell);} .dot.storm{background:var(--storm);} .dot.lost{background:#555; outline:1px solid var(--storm);}
+  details { margin-top:16px; color:var(--muted); font-size:.88rem; }
+  footer { margin-top:16px; color:var(--muted); font-size:.75rem; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>BEACON <span>RUN</span></h1>
+    <div class="balance">Demo credits <b id="bal">1,000.00</b></div>
+  </header>
+
+  <div class="scene">
+    <svg viewBox="0 0 600 220" aria-hidden="true">
+      <polygon class="beam" points="540,70 0,20 0,120" fill="#ffe9a3"/>
+      <g fill="#fff" opacity=".6"><circle cx="60" cy="25" r="1"/><circle cx="160" cy="45" r="1.2"/><circle cx="300" cy="18" r="1"/><circle cx="420" cy="38" r="1"/></g>
+      <!-- lighthouse -->
+      <rect x="528" y="70" width="24" height="90" fill="#e9eef2"/>
+      <rect x="528" y="95" width="24" height="14" fill="#ff5d6c"/><rect x="528" y="130" width="24" height="14" fill="#ff5d6c"/>
+      <rect x="524" y="58" width="32" height="14" fill="#ffcf4a" id="lamp"/>
+      <polygon points="520,58 560,58 540,44" fill="#c6d2da"/>
+      <path d="M500 165 Q540 150 590 165 L600 220 L490 220Z" fill="#203646"/>
+      <!-- waves / steps -->
+      <g id="marks"></g>
+      <path d="M0 165 Q25 155 50 165 T100 165 T150 165 T200 165 T250 165 T300 165 T350 165 T400 165 T450 165 T500 165 T550 165 T600 165 V220 H0Z" fill="#0f4266" opacity=".9"/>
+      <!-- boat -->
+      <g id="boat" class="boat" transform="translate(20,0)">
+        <g class="bob">
+          <path d="M0 150 L44 150 L36 164 L8 164Z" fill="#c98b4a"/>
+          <line x1="22" y1="150" x2="22" y2="114" stroke="#ddd" stroke-width="2"/>
+          <polygon points="23,116 23,148 42,148" fill="#f4f1e8"/>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><small>Wave</small><b id="wave">0 / 8</b></div>
+    <div class="stat"><small>Multiplier</small><b id="mult">1.00x</b></div>
+    <div class="stat"><small>Cash out</small><b id="value">0.00</b></div>
+  </div>
+  <div class="trail" id="trail"></div>
+  <p class="msg" id="msg">Choose a stake and set sail.</p>
+
+  <div class="routes">
+    <button class="route calm"  data-r="calm">Calm<small>80% · x1.25</small></button>
+    <button class="route swell" data-r="swell">Swell<small>55% · x1.82</small></button>
+    <button class="route storm" data-r="storm">Storm<small>30% · x3.33</small></button>
+  </div>
+  <div class="actions">
+    <button class="btn" id="half">Secure half</button>
+    <button class="btn primary" id="cash">Set sail</button>
+  </div>
+  <div class="stake" id="stakes">
+    <span style="color:var(--muted);font-size:.85rem">Stake</span>
+    <button class="btn chip" data-s="1">1</button>
+    <button class="btn chip active" data-s="5">5</button>
+    <button class="btn chip" data-s="20">20</button>
+    <button class="btn chip" data-s="100">100</button>
+  </div>
+
+  <details>
+    <summary>How to play</summary>
+    <p>Guide your boat across 8 waves to the lighthouse. Before each wave pick a route:
+      <b>Calm</b> (80% survive, x1.25), <b>Swell</b> (55%, x1.82) or <b>Storm</b> (30%, x3.33).
+      Multipliers stack. Lose a wave and the unsecured stake sinks.</p>
+    <p><b>Cash out</b> any time after the first wave. <b>Secure half</b> banks half of your current value
+      and keeps the other half sailing – unique to Beacon Run. Reaching the lighthouse cashes out automatically.</p>
+    <p>Theoretical RTP 96% for every strategy (applied on the first wave). Top win ≈ 14,600x.</p>
+  </details>
+  <footer>Demo with play credits only – no real money. Play responsibly. 18+</footer>
+</main>
+
+<script src="logic.js"></script>
+<script>
+(() => {
+  const G = window.BeaconRun;
+  const $ = id => document.getElementById(id);
+  const fmt = n => n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const saved = window.claude?.hot?.data;
+  let balance = typeof saved?.balance === 'number' ? saved.balance : 1000, stake = 5, round = null, busy = false;
+  window.claude?.hot?.snapshot?.(() => ({ balance: round && !round.over ? balance + round.stake : balance }));
+
+  // step markers
+  const marks = $('marks');
+  for (let i = 1; i <= G.STEPS; i++) {
+    const x = 20 + i * 58;
+    marks.insertAdjacentHTML('beforeend', `<line x1="${x}" y1="150" x2="${x}" y2="170" stroke="#2c5877" stroke-dasharray="3 3"/>`);
+  }
+  // Calm/Swell/Storm factors shown on buttons
+  document.querySelectorAll('.route').forEach(b => {
+    const p = G.ROUTES[b.dataset.r].p;
+    b.querySelector('small').textContent = `${Math.round(p * 100)}% · x${(1 / p).toFixed(2)}`;
+  });
+
+  function render() {
+    $('bal').textContent = fmt(balance);
+    const active = round && !round.over;
+    $('wave').textContent = `${round ? round.step : 0} / ${G.STEPS}`;
+    $('mult').textContent = `${(round ? round.mult : 1).toFixed(2)}x`;
+    $('value').textContent = fmt(active ? G.liveValue(round) + round.banked : round ? round.banked : 0);
+    document.querySelectorAll('.route').forEach(b => b.disabled = !active || busy);
+    $('half').disabled = !active || busy || round.step === 0 || round.live < 0.02;
+    $('cash').textContent = active ? (round.step === 0 ? 'Pick a route' : 'Cash out') : 'Set sail';
+    $('cash').disabled = busy || (active && round.step === 0) || (!active && balance < stake);
+    document.querySelectorAll('.chip').forEach(c => { c.classList.toggle('active', +c.dataset.s === stake); c.disabled = active; });
+    const trail = $('trail'); trail.innerHTML = '';
+    for (let i = 0; i < G.STEPS; i++) {
+      const h = round && round.history[i];
+      trail.insertAdjacentHTML('beforeend', `<span class="dot ${h ? (h.survived ? h.route : 'lost') : ''}"></span>`);
+    }
+  }
+
+  function moveBoat(step, sink) {
+    const boat = $('boat');
+    boat.classList.toggle('sink', !!sink);
+    boat.setAttribute('style', `transform: translate(${20 + step * 58}px, ${sink ? 60 : 0}px)`);
+  }
+
+  function msg(t, color) { $('msg').textContent = t; $('msg').style.color = color || ''; }
+
+  function start() {
+    balance -= stake;
+    round = G.newRound(stake);
+    moveBoat(0);
+    msg('Pick a route for the first wave.');
+    render();
+  }
+
+  function finish() {
+    balance += round.banked;
+    if (round.banked > 0) {
+      const lit = round.step >= G.STEPS;
+      msg(`${lit ? 'Lighthouse reached! ' : ''}You banked ${fmt(round.banked)} credits.`, 'var(--gold)');
+      $('lamp').setAttribute('fill', '#fff7c2');
+      setTimeout(() => $('lamp').setAttribute('fill', '#ffcf4a'), 800);
+    }
+  }
+
+  document.querySelectorAll('.route').forEach(b => b.onclick = () => {
+    if (!round || round.over || busy) return;
+    busy = true; render();
+    const route = b.dataset.r;
+    msg(`Sailing into the ${G.ROUTES[route].name.toLowerCase()}…`);
+    setTimeout(() => {
+      const ok = G.sail(round, route);
+      moveBoat(round.step, !ok);
+      if (!ok) {
+        balance += round.banked;
+        msg(round.banked > 0 ? `Capsized! Your secured ${fmt(round.banked)} is safe.` : 'Capsized! The sea took your stake.', 'var(--storm)');
+      } else if (round.over) finish();
+      else msg(`Survived! Multiplier ${round.mult.toFixed(2)}x. Sail on or cash out.`, 'var(--calm)');
+      busy = false; render();
+    }, 650);
+  });
+
+  $('cash').onclick = () => {
+    if (!round || round.over) { if (balance >= stake) start(); return; }
+    G.cashOut(round); finish(); render();
+  };
+  $('half').onclick = () => {
+    const got = G.secureHalf(round);
+    msg(`Secured ${fmt(got)}. Half your stake sails on.`, 'var(--gold)');
+    render();
+  };
+  document.querySelectorAll('.chip').forEach(c => c.onclick = () => { stake = +c.dataset.s; render(); });
+
+  render();
+})();
+</script>
+</body>
+</html>
